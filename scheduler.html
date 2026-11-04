@@ -271,6 +271,24 @@ details.cocard[open] .chev { transform:rotate(90deg); }
 .duechip { font-size:10.5px; font-weight:700; padding:3px 10px; border-radius:99px; }
 /* web21: Orders tab rolodex — snapshot cards, tap for the full order in a drawer */
 .cogrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:12px; margin-top:8px; }
+/* web42: linked orders strip, remake badge, editable type chips */
+.colinks { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:2px 0 8px; font-size:12px; }
+.colinks > span.lbl { font-size:10.5px; color:#6f8c8f; font-weight:700; }
+.colink { display:inline-flex; gap:5px; align-items:center; border:1px solid var(--line); background:var(--card); border-radius:99px; padding:3px 10px; cursor:pointer; font-size:11.5px; color:var(--ink); }
+.colink:hover { border-color:#045863; }
+.colink i { font-style:normal; color:var(--soft); }
+.colink.rm { background:#FFF3E6; border-color:#EBC79B; }
+.colinkbtn { border:none; background:none; color:#045863; font:inherit; font-size:11.5px; font-weight:600; cursor:pointer; padding:3px 4px; }
+.coremake { display:inline-flex; align-items:center; gap:4px; font-size:10.5px; font-weight:800; letter-spacing:.03em; background:#C9661A; color:#fff; border-radius:99px; padding:2px 8px; white-space:nowrap; }
+.coremakebar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; background:#FFF3E6; border:1px solid #EBC79B; border-radius:10px; padding:7px 10px; margin-bottom:8px; font-size:12.5px; }
+.coremakebar a { color:#8A4A0B; font-weight:700; cursor:pointer; text-decoration:underline; }
+.cotypeedit { display:flex; flex-wrap:wrap; gap:5px; align-items:center; margin:0 0 8px; }
+.cotypeedit .lbl { font-size:10.5px; color:#6f8c8f; font-weight:700; margin-right:2px; }
+.cotypeedit .coico { cursor:pointer; border:1.5px solid transparent; user-select:none; }
+.cotypeedit .coico.on { border-color:currentColor; }
+.cotypeedit .coico.off { opacity:.4; filter:grayscale(.6); }
+.cotypeedit .auto { font-size:11px; color:var(--soft); }
+.cotypeedit .auto button { border:none; background:none; color:#045863; font:inherit; font-size:11px; cursor:pointer; text-decoration:underline; padding:0 2px; }
 /* web40: customer groups */
 .grpbox { margin-top:10px; border:1px solid #CFE3E1; background:#F4FAF9; border-radius:12px; padding:10px 12px; }
 .grphd { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
@@ -605,14 +623,14 @@ nav a.navlink:hover{ background:var(--tmsoft); }
 <div id="rdwrap"><div class="rd" id="rd"></div></div>
 <div id="cowrap"><div id="cod"></div></div>
 <div id="nrwrap" style="display:none;position:fixed;inset:0;background:rgba(35,33,28,.45);z-index:210;overflow:auto;padding:3vh 3vw"><div class="rd" id="nr" style="max-width:880px"></div></div>
-<div class="foot">Right-click a block (or tap its ⋯) to split it, describe it, or move it. Turn on Edit schedule to drag a block onto a teammate or a day, or above/below another task to set the order — the schedule re-flows around your change. Use the voice button (or type) for things like "Drea is out Saturday." Blocks are sized by how long each step should take.<br><span style="opacity:.6">Build 2026-10-14 · web41 (Individual logins: username + PIN, own-name timers, Time history.)</span></div>
+<div class="foot">Right-click a block (or tap its ⋯) to split it, describe it, or move it. Turn on Edit schedule to drag a block onto a teammate or a day, or above/below another task to set the order — the schedule re-flows around your change. Use the voice button (or type) for things like "Drea is out Saturday." Blocks are sized by how long each step should take.<br><span style="opacity:.6">Build 2026-11-04 · web42 (Customer box replaced by linked orders · editable type chips · remakes · materials tracking removed.)</span></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script><!-- web21: pinned — the floating @2 tag started shipping a build whose auth.getUser() hangs, which blanked the whole tool -->
 <script>
 const SUPABASE_URL='https://mvspfxwiuipswvjwvlsv.supabase.co';
 const SUPABASE_ANON='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im12c3BmeHdpdWlwc3d2and2bHN2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA2MjQwODUsImV4cCI6MjA5NjIwMDA4NX0.E4EH90lNuWSoARXXQ2jVJF280aaPjyUFrZha7HbPKJc';
 /* web23: no cross-tab Web Lock — a single hung StitchLab tab used to hold `lock:sb-…-auth-token` forever and every other tab booted blank waiting on it */
-const BUILD="2026-10-14-web41";
+const BUILD="2026-11-04-web42";
 function sbStoredSession(){ try{ return JSON.parse(localStorage.getItem("sb-"+SUPABASE_URL.replace(/^https?:\/\//,"").split(".")[0]+"-auth-token")||"null"); }catch(e){ return null; } } /* web24 */
 /* web25: two clients. `sbAuthClient` owns sign-in + background token refresh (persists to localStorage).
    `sb` (data + realtime) reads the stored token directly via `accessToken`, so a data call never waits on the
@@ -1143,7 +1161,6 @@ async function loadOrders(){ if(typeof sb==="undefined") return; try{
   const mapped=all.filter(c=>!c._done);
   CUSTOM=mapped; PREVCO=all.filter(c=>c._done).sort((a,b)=>String((b._row||{}).order_date||"").localeCompare(String((a._row||{}).order_date||""))); /* web22 */
   try{ localStorage.setItem(COKEY, JSON.stringify(CUSTOM)); }catch(e){}
-  try{ const {data:mt}=await sb.from("materials_tracking").select("*"); if(Array.isArray(mt)){ MATBY={}; mt.forEach(t=>{ const k=String(t.order_number||""); (MATBY[k]=MATBY[k]||[]).push(t); }); } }catch(e){}
   if(isLead){
    try{ const {data:cs}=await sb.from("customers").select("*"); if(Array.isArray(cs)){ CUSTBY={}; cs.forEach(c=>CUSTBY[c.id]=c); } }catch(e){}
    await loadGroups(); /* web40 */
@@ -3513,6 +3530,8 @@ function coLeadExtras(o){
  return `<div class="colead" style="margin-top:10px;border-top:1px dashed var(--line);padding-top:10px">
   <div style="font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--dark);font-weight:700;margin-bottom:6px">Lead only — customer · dates</div>
   <div style="font-size:13px;margin-bottom:8px"><b>${(c.name||"no customer linked")}</b>${c.contact?" · "+c.contact:""}${c.email?` · <a href="mailto:${c.email}">${c.email}</a>`:""} <button class="btn" style="padding:3px 10px;min-height:0;font-size:11px" data-coecust="${o.id}">edit</button></div>
+  ${coLinkedStrip(o)}
+  ${(shipped(o)||o._done)&&!coRemakeOf(o)?`<div style="margin-bottom:8px"><button class="btn" data-coremake="${o.id}" style="padding:3px 10px;min-height:0;font-size:11.5px" title="Put this order back in production as a new linked remake order">↻ Start a remake</button></div>`:""}
   <div class="codategrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px;margin-bottom:8px">
    ${df("Customer deadline","deadline",r.deadline)}${df("Goal completion","internal_deadline",r.internal_deadline)}${df("Est. ship","est_ship",r.est_ship)}
   </div>
@@ -3736,6 +3755,8 @@ async function coEditCust(id){ const o=(COSRC||CUSTOM).find(x=>x.id===id); if(!o
 /* web21: customization-type icons for the Orders rolodex. An order can carry more than one. */
 const COTYPES={emb:["🧵","Embroidery"],print:["🎨","Printed fabric"],logo:["🏷️","Printed logo"],blank:["⬜","Blank hats"],whole:["📦","Wholesale"],patch:["🩹","Patches"]};
 function coTypesOf(o){
+ const _ov=(o.stepOpts||{}).__types; /* web42: hand-picked chips win over auto-detect */
+ if(Array.isArray(_ov)){ const ks=_ov.filter(k=>COTYPES[k]); return ks.length?ks:["blank"]; }
  const st=stepsFor(o); const out=[];
  /* The order form's "Customization Type:" line is the best signal (printed-logo orders are sold on
     wholesale/embroidery SKUs, so order_type alone over-reports Embroidery + Wholesale). */
@@ -3757,6 +3778,44 @@ function coTypesOf(o){
  if(!out.length) out.push("blank");
  return [...new Set(out)];
 }
+/* web42: remakes = a new order row "<num>-R" linked to the original via step_opts.__remake + the same customer group */
+function coRemakeOf(o){ const r=(o.stepOpts||{}).__remake; return (r&&r.of)?r:null; }
+function coRemakeBadge(o){ const r=coRemakeOf(o); return r?`<span class="coremake" title="Remake of #${grpEsc(r.of)}${r.reason?" · "+grpEsc(r.reason):""}">↻ REMAKE${r.reason?" · "+grpEsc(r.reason):""}</span>`:""; }
+function coRemakeBar(o){ const r=coRemakeOf(o); if(!r) return "";
+ return `<div class="coremakebar"><span class="coremake">↻ REMAKE</span><span>${r.reason?`<b>${grpEsc(r.reason)}</b> · `:""}remake of <a data-grpopen="${grpEsc(r.of)}">#${grpEsc(r.of)}</a>${r.date?` · started ${new Date(r.date+"T12:00:00").toLocaleDateString("en-US",{month:"short",day:"numeric"})}`:""}</span></div>`; }
+function coLinkedStrip(o){
+ const r=o._row||{}; const g=grpOf(o);
+ const others=g?grpOrders(g.id).filter(x=>x.id!==r.id):[];
+ const fmt=d=>d?new Date(String(d).slice(0,10)+"T12:00:00").toLocaleDateString("en-US",{month:"short",year:"numeric"}):"";
+ const chip=x=>{ const so=(x.step_opts&&typeof x.step_opts==="object")?x.step_opts:{}; const rm=!!(so.__remake&&so.__remake.of);
+  return `<span class="colink${rm?" rm":""}" data-grpopen="${grpEsc(x.order_number||"")}" title="${grpEsc(x.internal_name||"")}">${rm?"↻ ":""}<b>#${grpEsc(x.order_number||"")}</b><i>${grpEsc(x.internal_name||"")}${x.order_date?" · "+fmt(x.order_date):""}${grpHats(x)?" · "+grpHats(x)+" hats":""}</i></span>`; };
+ return `<div class="colinks"><span class="lbl">🔗 ${others.length?"Linked orders":"No other orders from this customer yet"}</span>${others.map(chip).join("")}<button class="colinkbtn" data-grplink="${o.id}" title="Link this order to the right customer’s other orders">${others.length?"change link…":"link…"}</button></div>`;
+}
+function coTypeEditor(o){
+ const cur=new Set(coTypesOf(o)); const ov=Array.isArray((o.stepOpts||{}).__types);
+ return `<div class="cotypeedit"><span class="lbl">Type</span>${Object.keys(COTYPES).map(k=>`<span class="coico ${k} ${cur.has(k)?"on":"off"}" data-cotype="${o.id}|${k}" title="Tap to ${cur.has(k)?"remove":"add"}">${COTYPES[k][0]} ${COTYPES[k][1]}</span>`).join("")}<span class="auto">${ov?`set by hand · <button data-cotypeauto="${o.id}">auto-detect</button>`:"auto-detected · tap to fix"}</span></div>`;
+}
+async function coStartRemake(o){
+ const r=o&&o._row; if(!r||!isLead) return;
+ const reason=prompt(`Start a remake of “${o.name}” (#${o.num}).\n\nWhat's the remake for?`, "Fitted sizing"); if(reason===null) return;
+ const styles=prompt("Styles being remade (edit if it's only part of the order):", r.styles||""); if(styles===null) return;
+ const base=String(r.order_number||o.num).replace(/^#/,"");
+ const taken=new Set((ALLORD||[]).map(x=>String(x.order_number)));
+ let num=base+"-R", n=2; while(taken.has(num)) num=base+"-R"+(n++);
+ const today=new Date().toISOString().slice(0,10);
+ const so=Object.assign({}, r.step_opts||{}); delete so.__pct; delete so.__sched;
+ so.__remake={of:base, reason:reason.trim(), date:today}; so.__types=coTypesOf(o);
+ const ms={placed:{done:true,date:today}}; ["materials","cut","embroidery","printed_logo","patch","sewing","packaged","shipped","delivered"].forEach(k=>ms[k]={done:false,date:""});
+ const hats=grpHats({styles:styles.trim()})||r.total_hats||null;
+ const row={order_number:num, customer_id:r.customer_id||null, group_id:r.group_id||null, group_link:r.group_link||null, order_date:today, status:"Ordered",
+  order_type:r.order_type||[], styles:styles.trim()||null, total_hats:hats, scrub_color:r.scrub_color, logo:r.logo, ribbon:r.ribbon, sewing_thread:r.sewing_thread,
+  embroidery_thread:r.embroidery_thread, placement:r.placement, font_option:r.font_option, mockup_url:r.mockup_url, has_digitizing:r.has_digitizing, has_printed_logo:r.has_printed_logo,
+  shopify_note:r.shopify_note, internal_name:(o.name||("Order "+base))+" Remake"+(reason.trim()?" - "+reason.trim().replace(/ sizing$/i,""):""),
+  notes:"REMAKE of #"+base+(reason.trim()?" for "+reason.trim():"")+"."+(r.notes?"\n\n"+r.notes:""), step_opts:so, milestones:ms};
+ _selfWrite=Date.now();
+ const {error}=await sb.from("orders").insert(row); if(error){ alert("Couldn't start the remake: "+error.message); return; }
+ await loadOrders(); CO_OPEN=num; renderCustom(); if(typeof boardToast==="function") boardToast("Remake #"+num+" added to open orders ✓");
+}
 function coIcons(o,full){ return `<span class="coicons">${coTypesOf(o).map(k=>`<span class="coico ${k}" title="${COTYPES[k][1]}">${COTYPES[k][0]}${full?" "+COTYPES[k][1]:""}</span>`).join("")}</span>`; }
 function coLegend(){ const any=CO_TYPEF.size>0; return `<div class="colegend"><span>${any?"Showing:":"Filter:"}</span>${Object.keys(COTYPES).map(k=>`<span class="coico ${k}${CO_TYPEF.has(k)?" on":(any?" off":"")}" data-cotf="${k}" title="Tap to filter — pick more than one">${COTYPES[k][0]} ${COTYPES[k][1]}</span>`).join("")}${any?`<span class="coico" data-cotf="" style="cursor:pointer">✕ clear</span>`:""}</div>`; }
 let CO_OPEN=null; /* web21: order id open in the drawer */
@@ -3769,7 +3828,7 @@ function coTile(o,t,chip){
   <div class="cobody2">
    <div class="cotitle"><span>${(o.name||"").replace(/</g,"&lt;")}${(isLead&&grpCount(o)>1)?` <span class="grprep" title="Repeat customer: ${grpCount(o)} orders in this group">👥 ${grpCount(o)}</span>`:""}</span><small>#${o.num||""}</small></div>
    <div class="cometa"><span><b>${hats}</b> hats</span>${o.styles?`<span>${o.styles}</span>`:""}${dueTxt?`<span>due ${dueTxt}</span>`:""}</div>
-   <div class="cometa">${coIcons(o)}${chip}</div>
+   <div class="cometa">${coRemakeBadge(o)}${coIcons(o)}${chip}</div>
    <div class="cobar" title="${pct}% of production time complete"><i style="width:${pct}%"></i></div>
    <div class="cometa" style="font-size:11px">Sew ${o.sewPct||0}%${t.hasE?` · Emb ${o.embPct||0}%`:""}${t.hasPL?` · Logo ${o.plPct||0}%`:""}${t.hasPatch?` · Patch ${o.patchPct||0}%`:""}</div>
   </div></div>`;
@@ -3823,6 +3882,8 @@ function renderCustom(){
     <span class="chev">▶</span>
    </summary>
    <div class="cobody">
+    ${coRemakeBar(o)}
+    ${isLead?coTypeEditor(o):""}
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px">
      <div class="cotime"><b>${fmtH(t.rem)} left</b>of ${fmtH(t.total)}</div>
     </div>
@@ -3834,7 +3895,6 @@ function renderCustom(){
     </div>
     <div class="cotl">${tl}</div>
     ${tlEditPanel(o)}
-    ${isLead?coGroupPanel(o):""}
     <div class="coprod" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px">
      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start">
       <div class="comockbox" style="display:flex;flex-direction:column;gap:4px;align-items:flex-start">
@@ -3863,7 +3923,6 @@ function renderCustom(){
      <textarea class="coprodnote" data-prod="${o.id}|pnotes" rows="3" oninput="this.style.height='auto';this.style.height=Math.max(this.scrollHeight,72)+'px'" onfocus="this.style.minHeight='130px'" style="width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;font-size:13px;line-height:1.45;resize:vertical;min-height:64px" placeholder="Add embroidery text, sizing requests, special instructions…">${(o.pnotes||"").replace(/</g,"&lt;")}</textarea>
      <span class="prodsaved" data-saved="${o.id}" style="font-size:11px;color:#3B6D11;opacity:0;transition:opacity .3s">Saved ✓</span>
     </div>
-    ${matTrackPanel(o)}
     ${isLead?coLeadExtras(o):""}
    </div>
   </details>`;
@@ -3994,6 +4053,14 @@ function renderCustom(){
  const _csy=document.getElementById("cosync2"); if(_csy) _csy.onclick=()=>coSyncShopify(_csy);
  document.querySelectorAll("[data-coecust]").forEach(b=>b.onclick=()=>coEditCust(b.dataset.coecust));
  if(isLead) coGroupWire(); /* web40 */
+ /* web42: type chips are editable; remakes */
+ const _cofind=id=>(COSRC||CUSTOM).find(x=>x.id===id)||CUSTOM.concat(PREVCO||[]).find(x=>x.id===id);
+ document.querySelectorAll("[data-cotype]").forEach(el=>el.onclick=(ev)=>{ ev.stopPropagation(); const s=el.dataset.cotype; const i=s.lastIndexOf("|"); const o=_cofind(s.slice(0,i)), k=s.slice(i+1); if(!o) return;
+  const cur=new Set(coTypesOf(o)); if(cur.has(k)) cur.delete(k); else cur.add(k);
+  if(k!=="blank"&&cur.size>1) cur.delete("blank"); if(k==="blank"&&cur.has("blank")) [...cur].forEach(x=>{ if(x!=="blank"&&x!=="whole") cur.delete(x); });
+  o.stepOpts=o.stepOpts||{}; o.stepOpts.__types=[...cur]; if(o._row) o._row.step_opts=o.stepOpts; coPersist(o); renderCustom(); });
+ document.querySelectorAll("[data-cotypeauto]").forEach(b=>b.onclick=(ev)=>{ ev.stopPropagation(); const o=_cofind(b.dataset.cotypeauto); if(!o||!o.stepOpts) return; delete o.stepOpts.__types; if(o._row) o._row.step_opts=o.stepOpts; coPersist(o); renderCustom(); });
+ document.querySelectorAll("[data-coremake]").forEach(b=>b.onclick=()=>{ const o=_cofind(b.dataset.coremake); if(o) coStartRemake(o); });
  document.querySelectorAll(".codate").forEach(i=>i.onchange=async()=>{ const [id,col]=i.dataset.codate.split("|"); const o=(COSRC||CUSTOM).find(x=>x.id===id); if(!o||!o._row) return; o._row[col]=i.value||null; _selfWrite=Date.now(); try{ await sb.from("orders").update({[col]:i.value||null, updated_at:new Date().toISOString()}).eq("id",o._row.id); }catch(e){} });
  document.querySelectorAll("[data-cofinance]").forEach(b=>b.onclick=()=>{ /* web30: finances live in the Finance tab */
   FIN_Q=b.dataset.cofinance||""; FIN_RANGE="all"; CO_OPEN=null; const cw=document.getElementById("cowrap"); if(cw) cw.classList.remove("open");

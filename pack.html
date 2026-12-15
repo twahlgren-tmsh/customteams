@@ -222,6 +222,9 @@
   .aoChip{display:inline-block; font-size:11px; font-weight:800; padding:2px 8px; border-radius:99px; margin-left:6px; white-space:nowrap; vertical-align:middle;}
   .aoChip.btn{background:#eef0ff; color:#3b46a8; border:1px solid #8e97e6;}
   .aoChip.emb{background:#fff0f7; color:#a3236a; border:1px solid #e88bbd;}
+  .mfHead{font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:.04em; color:var(--dim); margin:16px 0 6px;}
+  .mfRow{display:flex; gap:12px; align-items:center; justify-content:space-between; padding:10px 12px; border:1.5px solid var(--line); border-radius:12px; margin-bottom:8px;}
+  .mfRow .mfSub, .mfSub{font-size:12.5px; color:var(--dim); margin-top:2px;}
   .embCard{margin:6px 0 4px; padding:10px 12px; border:1.5px dashed #e88bbd; background:#fffafd; border-radius:12px; font-size:13px; width:100%;}
   .embHat{display:flex; gap:12px; align-items:center; margin-bottom:8px;}
   .embBig{width:42px; height:42px; border-radius:10px; border:1px solid rgba(0,0,0,.3); flex:none; display:flex; align-items:center; justify-content:center; font-weight:800; color:var(--dim);}
@@ -305,6 +308,7 @@
       <label><input type="checkbox" id="selAll"> Select all shown</label>
       <span id="selCount" style="font-size:13px;color:var(--dim)"></span>
       <span style="flex:1"></span>
+      <button class="ghostBtn" onclick="openManifest()" title="Print the embroidery and button work for a label batch">&#129525; Manifest</button>
       <button class="ghostBtn" id="pickPrintBtn" disabled>&#128424; Send to print</button>
       <button class="primaryBtn" id="pickListBtn" disabled>Create pick list</button>
     </div>
@@ -331,6 +335,7 @@
         <span id="cycleCount" style="font-size:13px;color:var(--dim)"></span>
         <span style="flex:1"></span>
         <button class="ghostBtn" onclick="openHistory()" title="Who packed which orders, and everything logged">&#128339; History</button>
+        <button class="ghostBtn" onclick="openManifest()" title="Print the embroidery and button work for a label batch">&#129525; Manifest</button>
         <button class="ghostBtn" id="packPrintBtn" disabled>&#128424; Send to print</button>
         <button class="primaryBtn" id="cycleBtn" disabled>Start pack cycle</button>
       </div>
@@ -623,6 +628,18 @@
   </div>
 </div>
 
+<!-- wms28: embroidery & button manifest chooser -->
+<div id="mfOverlay" class="overlay hidden">
+  <div class="sheet">
+    <h2>Embroidery &amp; button manifest</h2>
+    <div class="sub">Pick a label batch to print its embroidery jobs (grouped by thread color) and the hats that need buttons.</div>
+    <div id="mfBody"></div>
+    <div class="sheetBar">
+      <button class="ghostBtn" onclick="$('mfOverlay').classList.add('hidden')">Close</button>
+    </div>
+  </div>
+</div>
+
 <!-- production pull overlay -->
 <div id="ppOverlay" class="overlay hidden">
   <div class="sheet">
@@ -843,11 +860,11 @@ function embSpecHtml(it){
   const e = it.addons && it.addons.embroidery; if(!e) return "";
   const hats = (e.hats && e.hats.length) ? e.hats : [{n:1,text:null,color:null}];
   const rows = hats.map(h=>{
-    const nm = h.color ? colorName(h.color) : "";
+    const nm = h.colorName || (h.color ? colorName(h.color) : "");
     return '<div class="embHat">'
       + (h.color ? '<span class="embBig" style="background:'+esc(h.color)+'"></span>' : '<span class="embBig none">?</span>')
-      + '<div><div class="embText">'+(h.text?'&ldquo;'+esc(h.text)+'&rdquo;':'<i>no text given</i>')+(hats.length>1||it.qty>1?' <span class="embN">hat #'+h.n+'</span>':'')+'</div>'
-      + '<div class="embColor">'+(h.color? esc(nm)+' &middot; <code>'+esc(h.color.toUpperCase())+'</code>' : 'no thread color given')+'</div></div></div>';
+      + '<div><div class="embText">'+(h.text?'&ldquo;'+esc(h.text).replace(/\n/g,"<br>")+'&rdquo;':'<i>no text given</i>')+(hats.length>1||it.qty>1?' <span class="embN">hat #'+h.n+'</span>':'')+'</div>'
+      + '<div class="embColor">'+(h.color? esc(nm)+' &middot; <code>'+esc(h.color.toUpperCase())+'</code>'+(h.customColor?' &middot; <b>custom color, match the closest thread</b>':'') : 'no thread color given')+'</div></div></div>';
   }).join("");
   const ribbon = e.ribbon && !/^no\b/i.test(e.ribbon) ? '<div><b>Ribbon</b>'+esc(e.ribbon)+'</div>' : "";
   return '<div class="embCard">'+rows
@@ -863,6 +880,201 @@ function serviceLinesHtml(o){
     + sv.map(it=> esc(it.qty+"× "+(it.variantTitle && /^(cesh|csh|cpsh)$/i.test(it.title) ? it.variantTitle : it.title))).join(" · ")+'</div>';
   if(o.looseButtonSets) h += '<div class="svcBox warn">&#128280; '+o.looseButtonSets+' button set'+(o.looseButtonSets===1?"":"s")+' on this order aren\'t tied to a specific hat — check the order or note for which hats.</div>';
   return h;
+}
+
+
+/* ================= wms28: embroidery & button manifest per label batch =================
+   pack-orders v13 reads the store's own add-on builder (Embroidery Line 1/2, Font Style,
+   Thread Color, Embroidery Location/Placement, Embroidered Ribbon, Sewn-on Buttons) and
+   gives each order labeledAt = when its shipping label was bought. The Manifest button
+   groups orders by label batch and prints one sheet: embroidery by thread color (so each
+   color is threaded once), then the hats that need buttons on their own page. */
+const FONT_IMGS = {"1": "data:image/webp;base64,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", "2": "data:image/webp;base64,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", "3": "data:image/webp;base64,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", "4": "data:image/webp;base64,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", "5": "data:image/webp;base64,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", "6": "data:image/webp;base64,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"};
+const FONT_DESC = {"1":"Bold block, no serifs","2":"Bold serif","3":"Script (chancery italic)",
+  "4":"Casual handwriting","5":"Heavy display","6":"Bold western slab"};
+const FONT_CSS = {
+  "1":"font-family:Arimo,Arial,Helvetica,sans-serif;font-weight:700",
+  "2":"font-family:Domine,'Century Schoolbook',Georgia,serif;font-weight:700",
+  "3":"font-family:'Monotype Corsiva','Apple Chancery','Cormorant Garamond',serif;font-style:italic;font-weight:700",
+  "4":"font-family:Kalam,'Segoe Print','Bradley Hand',cursive;font-weight:400",
+  "5":"font-family:'Bowlby One','Arial Black',Impact,sans-serif;font-weight:400",
+  "6":"font-family:'Alfa Slab One',Rockwell,'Courier New',serif;font-weight:400"};
+const MF_BATCH_GAP_MIN = 15;   // labels bought more than 15 min apart = a new batch
+const mfFontKey = (f)=> String(f||"").trim().replace(/^font\s*/i,"");
+function mfThread(h){
+  const hex = h.color || null;
+  const name = h.colorName || (hex ? colorName(hex) : "") || "";
+  return { hex, name: name || "No thread color given", custom: !!h.customColor };
+}
+function mfJobs(orders){
+  const emb = [], btn = [];
+  for(const o of orders){
+    const bHats = [];
+    for(const it of (o.items||[])){
+      if(!isHat(it) || !it.addons) continue;
+      const qty = it.qty || it.unfulfilledQty || 1;
+      if(hasBtn(it)) bHats.push({ it, qty, alsoEmb: hasEmb(it) });
+      if(hasEmb(it)){
+        const e = it.addons.embroidery;
+        const hats = (e.hats && e.hats.length) ? e.hats : [{n:1,text:null,color:null}];
+        hats.forEach((h,i)=> emb.push({ o, it, h, e, th: mfThread(h), btn: hasBtn(it),
+          sameOn: (hats.length===1 && qty>1) ? qty : 0, idx: i, of: hats.length }));
+      }
+    }
+    if(bHats.length) btn.push({ o, hats: bHats });
+  }
+  return { emb, btn };
+}
+function mfBatches(){
+  const lab = [], unl = [];
+  const seen = new Set();
+  for(const o of [...toPack, ...toPackCustom]){
+    if(seen.has(o.orderId)) continue; seen.add(o.orderId);
+    if(!(o.items||[]).some(it=> isHat(it) && (hasEmb(it)||hasBtn(it)))) continue;
+    (o.labeledAt ? lab : unl).push(o);
+  }
+  for(const o of [...toPick, ...toPickCustom]){
+    if(seen.has(o.orderId)) continue; seen.add(o.orderId);
+    if((o.items||[]).some(it=> isHat(it) && (hasEmb(it)||hasBtn(it)))) unl.push(o);
+  }
+  lab.sort((a,b)=> new Date(a.labeledAt) - new Date(b.labeledAt));
+  const batches = [];
+  for(const o of lab){
+    const t = new Date(o.labeledAt).getTime();
+    const last = batches[batches.length-1];
+    if(last && t - last.end <= MF_BATCH_GAP_MIN*60000){ last.orders.push(o); last.end = t; }
+    else batches.push({ start:t, end:t, orders:[o] });
+  }
+  batches.reverse();   // newest batch first
+  return { batches, unlabeled: unl };
+}
+const mfWhen = (t)=> new Date(t).toLocaleString("en-US",{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+function mfCounts(orders){
+  const j = mfJobs(orders);
+  return { orders: orders.length, emb: j.emb.length + j.emb.reduce((s,x)=> s + (x.sameOn? x.sameOn-1 : 0), 0),
+    btn: j.btn.reduce((s,b)=> s + b.hats.reduce((t,h)=>t+h.qty,0), 0) };
+}
+function mfCountText(c){
+  return c.orders+" order"+(c.orders===1?"":"s")+" · "+c.emb+" to embroider · "+c.btn+" to button";
+}
+let mfSets = [];
+function openManifest(){
+  const { batches, unlabeled } = mfBatches();
+  mfSets = [];
+  let h = "";
+  const row = (title, orders, sub)=>{
+    const i = mfSets.push({ title, orders }) - 1;
+    return '<div class="mfRow"><div><b>'+esc(title)+'</b><div class="mfSub">'+esc(mfCountText(mfCounts(orders)))+(sub?' · '+esc(sub):'')+'</div></div>'
+      + '<button class="primaryBtn" onclick="printManifest('+i+')">&#128424; Print</button></div>';
+  };
+  const sel = (activeTab==="pick" ? pickSource().filter(o=>selected.has(o.orderId)) : packSource().filter(o=>cycleSel.has(o.orderId)))
+    .filter(o=> (o.items||[]).some(it=> isHat(it) && (hasEmb(it)||hasBtn(it))));
+  if(sel.length) h += '<div class="mfHead">Your selection</div>' + row("Selected orders", sel, "");
+  h += '<div class="mfHead">Label batches</div>';
+  h += batches.length ? batches.map(b=> row("Labels bought "+mfWhen(b.start), b.orders,
+      b.orders.map(o=>o.number).join(", "))).join("")
+    : '<div class="mfSub" style="padding:8px 0">No labeled orders waiting to pack need buttons or embroidery.</div>';
+  if(unlabeled.length) h += '<div class="mfHead">No label yet</div>' + row("Not labeled yet", unlabeled, unlabeled.map(o=>o.number).join(", "));
+  $("mfBody").innerHTML = h;
+  $("mfOverlay").classList.remove("hidden");
+}
+function mfFlags(j){
+  const f = [];
+  const lines = j.h.lines || (j.h.text ? String(j.h.text).split("\n") : []);
+  if(!lines.length) f.push("No text given. Check the order before stitching.");
+  lines.forEach((l,i)=>{ if(l.length>20) f.push("Line "+(i+1)+" is "+l.length+" characters. Check it fits before stitching."); });
+  if(j.th.custom) f.push("Customer picked a custom color"+(j.th.hex?" ("+j.th.hex.toUpperCase()+")":"")+". Match the closest thread.");
+  if(!j.th.hex && !j.th.custom) f.push("No thread color given. Check the order.");
+  if(!j.e.font) f.push("No font picked. Check the order.");
+  if(j.btn) f.push("Gets buttons too: embroider first, and keep the text clear of the button.");
+  if(j.of>1) f.push("Hat "+(j.idx+1)+" of "+j.of+" on this line.");
+  if(j.sameOn) f.push("Same text on all "+j.sameOn+" hats on this line.");
+  return f;
+}
+function mfCard(j){
+  const lines = j.h.lines || (j.h.text ? String(j.h.text).split("\n") : []);
+  const fk = mfFontKey(j.e.font);
+  const ink = j.th.hex || "#111";
+  const dark = (()=>{ const c=hexRgb(ink); return c && (c[0]*0.299+c[1]*0.587+c[2]*0.114) > 200; })();
+  const prev = lines.length
+    ? lines.map((l,i)=> i? '<br><span class="l2">'+esc(l)+'</span>' : esc(l)).join("")
+    : '<span class="none">no text given</span>';
+  const ribbon = j.e.ribbon && !/^no\b/i.test(j.e.ribbon) ? '<div><dt>Ribbon</dt><dd>'+esc(j.e.ribbon)+'</dd></div>' : "";
+  return '<article class="job"><div class="jh"><label class="tick"><input type="checkbox"> <b>'+esc(j.o.number)+'</b></label>'
+    + '<span class="cust">'+esc(j.o.customer||"")+'</span>'+(j.btn?'<span class="flag">+ Buttons</span>':'')+'</div>'
+    + '<div class="prev" style="background:'+(dark?"#1d1d1f":"#f4f1ec")+'"><div class="txt" style="'+(FONT_CSS[fk]||"")+';color:'+esc(ink)+'">'+prev+'</div></div>'
+    + '<dl><div><dt>Hat</dt><dd>'+esc(j.it.title.replace(/\s*Scrub Hat$/i,""))+' <span class="mute">'+esc(j.it.variantTitle||"")+'</span></dd></div>'
+    + '<div><dt>Text</dt><dd>'+(lines.length? lines.map((l,i)=>'Line '+(i+1)+': <b>'+esc(l)+'</b>').join("<br>") : '<i>none</i>')+(lines.length===1?'<br><span class="mute">One line only</span>':'')+'</dd></div>'
+    + '<div><dt>Thread</dt><dd><span class="chip" style="background:'+esc(j.th.hex||"#fff")+'"></span> '+esc(j.th.name)+(j.th.hex?' <code>'+esc(j.th.hex.toUpperCase())+'</code>':'')+'</dd></div>'
+    + '<div><dt>Font</dt><dd>'+(FONT_IMGS[fk]?'<img class="fimg" src="'+FONT_IMGS[fk]+'" alt="Font '+esc(fk)+'"> ':'')+esc(fontLabel(fk))+(FONT_DESC[fk]?': '+esc(FONT_DESC[fk]):'')+'</dd></div>'
+    + '<div><dt>Where</dt><dd>'+esc(j.e.location||"—")+'</dd></div>'
+    + '<div><dt>Height</dt><dd>'+esc(heightLabel(j.e.placement))+'</dd></div>'+ribbon+'</dl>'
+    + mfFlags(j).map(t=>'<p class="chk">'+esc(t)+'</p>').join("")
+    + '</article>';
+}
+const MF_CSS = "@import url('https://fonts.googleapis.com/css2?family=Arimo:wght@700&family=Domine:wght@700&family=Cormorant+Garamond:ital,wght@1,700&family=Kalam&family=Bowlby+One&family=Alfa+Slab+One&display=swap');"
+  + "@page{size:auto;margin:10mm}*{box-sizing:border-box}body{font:14px/1.45 Arial,Helvetica,sans-serif;color:#141414;margin:0}"
+  + "h1{font-size:26px;margin:0 0 4px}.lede{margin:0 0 10px;color:#333}.sums{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0 0 6px}"
+  + ".chip{display:inline-block;width:14px;height:14px;border-radius:50%;border:1.5px solid #999;vertical-align:-2px;-webkit-print-color-adjust:exact;print-color-adjust:exact}"
+  + ".chip.big{width:20px;height:20px;vertical-align:-4px}"
+  + "h2{font-size:19px;margin:20px 0 10px;display:flex;align-items:center;gap:8px;border-bottom:3px solid #141414;padding-bottom:4px;break-after:avoid}"
+  + "h2 .n{font-weight:400;font-size:13px;color:#666;margin-left:auto}"
+  + ".jobs{display:grid;grid-template-columns:1fr 1fr;gap:10px}"
+  + ".job{border:1.5px solid #ccc;border-radius:8px;padding:9px;break-inside:avoid;page-break-inside:avoid}"
+  + ".jh{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-bottom:6px}.tick{display:flex;align-items:center;gap:5px;font-size:15px}.tick input{width:16px;height:16px}"
+  + ".cust{color:#666}.flag{margin-left:auto;font-size:11px;font-weight:700;border:1.5px solid #141414;border-radius:20px;padding:0 8px}"
+  + ".prev{border-radius:6px;padding:12px 8px;text-align:center;min-height:72px;display:flex;align-items:center;justify-content:center;-webkit-print-color-adjust:exact;print-color-adjust:exact}"
+  + ".txt{font-size:26px;line-height:1.15;overflow-wrap:anywhere}.txt .l2{font-size:19px}.txt .none{font:italic 14px Arial;color:#888}"
+  + "dl{margin:8px 0 0;display:grid;gap:3px}dl div{display:grid;grid-template-columns:54px 1fr;gap:6px}dt{color:#666;font-size:11.5px;padding-top:2px}dd{margin:0;font-size:13px}"
+  + ".mute{color:#666}.fimg{width:42px;height:42px;vertical-align:middle;border:1px solid #ddd;border-radius:4px;margin-right:4px}code{font-size:11.5px}"
+  + ".chk{margin:6px 0 0;font-size:12px;background:#fff4d6;border-radius:5px;padding:4px 7px;-webkit-print-color-adjust:exact;print-color-adjust:exact}"
+  + ".key{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}.key figure{margin:0;border:1px solid #ddd;border-radius:6px;padding:6px;text-align:center}.key img{width:100%;max-width:90px}figcaption{font-size:11px}"
+  + ".note{font-size:12px;color:#555}.blank{display:inline-block;width:70px;border-bottom:1px solid #888}"
+  + "table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:6px 5px;border-bottom:1px solid #ddd;vertical-align:top}th{font-size:11px;color:#666}td input{width:16px;height:16px}"
+  + ".btnsec{break-before:page}";
+function printManifest(i){
+  const set = mfSets[i]; if(!set) return;
+  const { emb, btn } = mfJobs(set.orders);
+  const c = mfCounts(set.orders);
+  const groups = new Map();
+  for(const j of emb){
+    const k = j.th.custom ? "custom:"+(j.th.hex||"") : j.th.name;
+    if(!groups.has(k)) groups.set(k, { th:j.th, jobs:[] });
+    groups.get(k).jobs.push(j);
+  }
+  const gl = [...groups.values()].sort((a,b)=> b.jobs.length-a.jobs.length || a.th.name.localeCompare(b.th.name));
+  gl.forEach(g=> g.jobs.sort((a,b)=> String(a.o.number).localeCompare(String(b.o.number))));
+  const chip = (th,big)=> '<span class="chip'+(big?" big":"")+'" style="background:'+esc(th.hex||"#fff")+'"></span>';
+  const usedFonts = [...new Set(emb.map(j=>mfFontKey(j.e.font)).filter(Boolean))].sort();
+  let body = '<h1>'+c.emb+' hat'+(c.emb===1?"":"s")+' to embroider, '+c.btn+' hat'+(c.btn===1?"":"s")+' to button</h1>'
+    + '<p class="lede">'+esc(set.title)+' · '+set.orders.length+' order'+(set.orders.length===1?"":"s")+'. Embroidery is grouped by thread so each color is threaded once. The button list is on the last page.</p>'
+    + '<div class="sums">'+gl.map(g=>'<span>'+chip(g.th)+' '+esc(g.th.name)+' <b>'+g.jobs.length+'</b></span>').join("")+'</div>';
+  if(emb.length){
+    body += '<p class="note">The big preview sets each name in a close web font; the small square is the exact sample the customer picked. Fonts on this sheet: '+usedFonts.map(f=>"Font "+esc(f)).join(", ")+'.</p>';
+    body += gl.map(g=> '<h2>'+chip(g.th,true)+' '+esc(g.th.name)+' thread <span class="n">'+g.jobs.length+' hat'+(g.jobs.length===1?"":"s")+'</span></h2><div class="jobs">'
+      + g.jobs.map(mfCard).join("")+'</div>').join("");
+    body += '<h2>Font key <span class="n">what the customer saw on the product page</span></h2><div class="key">'
+      + ["1","2","3","4","5","6"].map(k=>'<figure><img src="'+FONT_IMGS[k]+'" alt="Font '+k+'"><figcaption><b>'+esc(fontLabel(k))+'</b><br>'+esc(FONT_DESC[k])+'</figcaption></figure>').join("")+'</div>';
+    const missing = ["1","2","3","4","5","6"].filter(k=>!FONT_NAMES[k]);
+    if(missing.length) body += '<p class="note">Machine font name for each number: '+missing.map(k=>k+' <span class="blank"></span>').join(" · ")+'</p>';
+  } else body += '<p class="note">No embroidery in this batch.</p>';
+  const bHats = btn.reduce((s,b)=> s + b.hats.reduce((t,h)=>t+h.qty,0), 0);
+  body += '<section class="btnsec"><h2>Buttons <span class="n">'+bHats+' hat'+(bHats===1?"":"s")+' on '+btn.length+' order'+(btn.length===1?"":"s")+'</span></h2>';
+  if(btn.length){
+    body += '<p class="note">Hats that also get embroidery get their buttons after the embroidery. A "?" means the button set was added to the order on its own; glance at the order if unsure.</p>'
+      + '<table><thead><tr><th>Done</th><th>Order</th><th>Ship to</th><th>Hats</th><th>Qty</th><th>Note</th></tr></thead><tbody>'
+      + btn.sort((a,b)=>String(a.o.number).localeCompare(String(b.o.number))).map(b=>{
+          const notes = [];
+          if(b.hats.some(h=>h.alsoEmb)) notes.push("Embroidery first"+(b.hats.length>1? " on "+b.hats.filter(h=>h.alsoEmb).map(h=>h.it.title.replace(/\s*Scrub Hat$/i,"")).join(", ") : ""));
+          if(b.hats.some(h=>h.it.buttonsInferred)) notes.push("Button set added on its own (?)");
+          return '<tr><td><input type="checkbox"></td><td><b>'+esc(b.o.number)+'</b></td><td>'+esc(b.o.customer||"")+'</td><td>'
+            + b.hats.map(h=> esc(h.it.title.replace(/\s*Scrub Hat$/i,""))+' <span class="mute">'+esc(h.it.variantTitle||"")+'</span>'+(h.qty>1?' ×'+h.qty:'')+(h.it.buttonsInferred?' ?':'')).join("<br>")
+            + '</td><td>'+b.hats.reduce((t,h)=>t+h.qty,0)+'</td><td>'+esc(notes.join(". "))+'</td></tr>';
+        }).join("")+'</tbody></table>';
+  } else body += '<p class="note">No buttons in this batch.</p>';
+  body += '</section><p class="note" style="margin-top:18px">Printed '+esc(new Date().toLocaleString())+' from ShipShape.</p>';
+  printDoc(body, MF_CSS, 1500);
+  logActivity("manifest_print", { batch: set.title, orders: set.orders.map(o=>o.number), embroider: c.emb, buttons: c.btn });
 }
 
 /* ---------- auth ----------

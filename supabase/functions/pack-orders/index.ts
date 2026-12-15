@@ -1,5 +1,5 @@
 // ============================================================
-// TMSH Barcode WMS · pack-orders v12
+// TMSH Barcode WMS · pack-orders v13
 //   toPick        : open + unshipped/partial NON-custom orders (oldest first)
 //   toPack        : NON-custom fulfilled in the last 21 days, NEWEST FIRST
 //   toPickCustom  : open + unshipped/partial orders tagged "Custom" (v12)
@@ -17,6 +17,10 @@
 //     and order-wide button sets — never picked or scanned). Hats carry
 //     `addonLines`. Orders carry `isCustom`. Custom orders come back in
 //     their own arrays so older pages are unaffected.
+//   v13 (2026-12-15) — reads the store's own add-on builder (Nov 2026,
+//     replaces Bold): "Embroidery"/"Embroidery Line 1/2"/"Thread Color"
+//     on the hat, charge lines linked by _tmsh_group. See addons.js.
+//     Orders carry `labeledAt` (when the label was bought).
 // Auth: user JWT or shared cron key (function does its own auth check
 // below — verify_jwt must stay false or the cron path breaks).
 // ============================================================
@@ -81,8 +85,14 @@ function mapOrder(o: any) {
   const timelineNotes = ((o.events && o.events.edges) || [])
     .map((e: any) => (e.node && e.node.__typename === "CommentEvent") ? stripHtml(e.node.message) : null)
     .filter((m: string | null) => !!m && m.length);
+  // v13: when the shipping label was bought (newest successful fulfillment) —
+  // ShipShape groups orders by this to print an embroidery manifest per label batch.
+  const labeledAt = ((o.fulfillments || []) as any[])
+    .filter((f: any) => f && f.createdAt && (!f.status || /success/i.test(f.status)))
+    .map((f: any) => f.createdAt as string).sort().pop() || null;
   return {
     gid: o.id,
+    labeledAt,
     _liPage: o.lineItems.pageInfo || null,
     orderId: o.legacyResourceId,
     number: o.name,
@@ -151,6 +161,7 @@ async function fetchOrders(domain: string, token: string, search: string, revers
       shippingAddress{ name city provinceCode }
       lineItems(first:40){ pageInfo{ hasNextPage endCursor } edges{ node{ ${LI_FIELDS} } } }
       events(first:5){ edges{ node{ __typename ... on CommentEvent{ message } } } }
+      fulfillments(first:10){ createdAt status }
     } }
   } }`;
   const out: any[] = [];
@@ -226,7 +237,7 @@ Deno.serve(async (req) => {
     }
 
     return json({
-      ok: true, version: 12, toPick, toPack, toPickCustom, toPackCustom,
+      ok: true, version: 13, toPick, toPack, toPickCustom, toPackCustom,
       counts: { toPick: toPick.length, toPack: toPack.length, toPickCustom: toPickCustom.length, toPackCustom: toPackCustom.length },
     });
   } catch (e) {

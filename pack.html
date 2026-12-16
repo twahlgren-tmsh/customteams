@@ -225,6 +225,12 @@
   .mfHead{font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:.04em; color:var(--dim); margin:16px 0 6px;}
   .mfRow{display:flex; gap:12px; align-items:center; justify-content:space-between; padding:10px 12px; border:1.5px solid var(--line); border-radius:12px; margin-bottom:8px;}
   .mfRow .mfSub, .mfSub{font-size:12.5px; color:var(--dim); margin-top:2px;}
+  /* wms30: manifest shows on screen; printing is optional */
+  #mfOverlay .sheet{width:min(1100px,98vw);}
+  .mfTabs{display:flex; flex-wrap:wrap; gap:6px; margin:10px 0 4px;}
+  .mfTab{border:1.5px solid var(--line); background:none; color:inherit; border-radius:20px; padding:5px 12px; font:inherit; font-size:13px; cursor:pointer;}
+  .mfTab.on{border-color:currentColor; font-weight:700;}
+  #mfFrame{display:block; width:100%; min-height:240px; border:1.5px solid var(--line); border-radius:12px; background:#fff; margin-top:10px;}
   .embCard{margin:6px 0 4px; padding:10px 12px; border:1.5px dashed #e88bbd; background:#fffafd; border-radius:12px; font-size:13px; width:100%;}
   .embHat{display:flex; gap:12px; align-items:center; margin-bottom:8px;}
   .embBig{width:42px; height:42px; border-radius:10px; border:1px solid rgba(0,0,0,.3); flex:none; display:flex; align-items:center; justify-content:center; font-weight:800; color:var(--dim);}
@@ -281,7 +287,7 @@
     <span id="meName" style="font-size:12.5px;font-weight:700;color:var(--teal-dark);white-space:nowrap"></span>
     <button class="hbtn hidden" id="teamBtn" onclick="openTeam()" title="Logins and PINs">Team</button>
     <button class="hbtn" id="logoutBtn">Sign out</button>
-    <span class="build">wms29</span>
+    <span class="build">wms30</span>
   </header>
 
   <!-- ============ PICK ============ -->
@@ -628,14 +634,16 @@
   </div>
 </div>
 
-<!-- wms28: embroidery & button manifest chooser -->
+<!-- wms28/wms30: embroidery & button manifest, shown on screen -->
 <div id="mfOverlay" class="overlay hidden">
   <div class="sheet">
     <h2>Embroidery &amp; button manifest</h2>
     <div class="sub" id="mfSubTxt"></div>
     <div id="mfBody"></div>
+    <iframe id="mfFrame" title="Manifest"></iframe>
     <div class="sheetBar">
       <button class="ghostBtn" onclick="$('mfOverlay').classList.add('hidden')">Close</button>
+      <button class="primaryBtn" id="mfPrintBtn" onclick="printManifest(mfCur)">&#128424; Print</button>
     </div>
   </div>
 </div>
@@ -883,7 +891,7 @@ function serviceLinesHtml(o){
 }
 
 
-/* ================= wms28: embroidery & button manifest per label batch =================
+/* ================= wms28: embroidery & button manifest per label batch (wms30: shown on screen, Print optional) =================
    pack-orders v13 reads the store's own add-on builder (Embroidery Line 1/2, Font Style,
    Thread Color, Embroidery Location/Placement, Embroidered Ribbon, Sewn-on Buttons) and
    gives each order labeledAt = when its shipping label was bought. wms29: on Pick the Manifest
@@ -954,34 +962,49 @@ function mfCountText(c){
   return c.orders+" order"+(c.orders===1?"":"s")+" · "+c.emb+" to embroider · "+c.btn+" to button";
 }
 let mfSets = [];
+let mfCur = 0;
+// wms30: Manifest opens the manifest on screen. The chips switch between all, selected and label batches; Print is optional.
 function openManifest(){
   const pickMode = activeTab==="pick";
   mfSets = [];
-  let h = "";
-  const row = (title, orders, sub)=>{
-    const i = mfSets.push({ title, orders, pickMode }) - 1;
-    return '<div class="mfRow"><div><b>'+esc(title)+'</b><div class="mfSub">'+esc(mfCountText(mfCounts(orders, pickMode)))+(sub?' · '+esc(sub):'')+'</div></div>'
-      + '<button class="primaryBtn" onclick="printManifest('+i+')">&#128424; Print</button></div>';
-  };
-  const nums = (os)=> os.map(o=>o.number).join(", ");
+  const add = (title, orders, label)=> mfSets.push({ title, orders, pickMode, label });
   const all = pickMode ? mfPickOrders() : mfPackOrders();
   const selSet = pickMode ? selected : cycleSel;
   const sel = all.filter(o=> selSet.has(o.orderId));
   $("mfSubTxt").textContent = pickMode
     ? "Orders that aren't fulfilled yet and need buttons or embroidery."
     : "Orders with a shipping label bought that aren't packed yet and need buttons or embroidery.";
-  if(!all.length){
-    h = '<div class="mfSub" style="padding:10px 0">'+(pickMode ? "No unfulfilled orders need buttons or embroidery right now." : "No labeled, unpacked orders need buttons or embroidery right now.")+'</div>';
-  } else {
-    h += row(pickMode ? "All not fulfilled yet" : "All labeled, not packed yet", all, nums(all));
-    if(sel.length && sel.length < all.length) h += row("Selected orders", sel, nums(sel));
+  if(all.length){
+    add(pickMode ? "All not fulfilled yet" : "All labeled, not packed yet", all, "All");
+    if(sel.length && sel.length < all.length) add("Selected orders", sel, "Selected");
     if(!pickMode){
       const batches = mfBatches(all);
-      if(batches.length > 1) h += '<div class="mfHead">By label batch</div>' + batches.map(b=> row("Labels bought "+mfWhen(b.start), b.orders, nums(b.orders))).join("");
+      if(batches.length > 1) batches.forEach(b=> add("Labels bought "+mfWhen(b.start), b.orders, "Labels "+mfWhen(b.start)));
     }
   }
-  $("mfBody").innerHTML = h;
   $("mfOverlay").classList.remove("hidden");
+  if(!all.length){
+    $("mfBody").innerHTML = '<div class="mfSub" style="padding:10px 0">'+(pickMode ? "No unfulfilled orders need buttons or embroidery right now." : "No labeled, unpacked orders need buttons or embroidery right now.")+'</div>';
+    $("mfFrame").style.display = "none";
+    $("mfPrintBtn").style.display = "none";
+    return;
+  }
+  $("mfFrame").style.display = "";
+  $("mfPrintBtn").style.display = "";
+  showManifest(0);
+}
+function showManifest(i){
+  const set = mfSets[i]; if(!set) return;
+  mfCur = i;
+  const tabs = mfSets.length > 1
+    ? '<div class="mfTabs">'+mfSets.map((m,k)=>'<button class="mfTab'+(k===i?' on':'')+'" onclick="showManifest('+k+')">'+esc(m.label)+' ('+m.orders.length+')</button>').join("")+'</div>'
+    : "";
+  $("mfBody").innerHTML = tabs + '<div class="mfSub">'+esc(set.title)+' · '+esc(mfCountText(mfCounts(set.orders, set.pickMode)))+' · '+esc(set.orders.map(o=>o.number).join(", "))+'</div>';
+  const f = $("mfFrame");
+  const fit = ()=>{ try{ const d = f.contentDocument; if(d && d.documentElement) f.style.height = (d.documentElement.scrollHeight + 6) + "px"; }catch(e){} };
+  f.onload = ()=>{ fit(); setTimeout(fit, 700); setTimeout(fit, 2000); };
+  f.srcdoc = '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+MF_CSS
+    + '@media screen{body{padding:14px}.btnsec{margin-top:26px}}</style></head><body>'+manifestHtml(set, "Shown")+'</body></html>';
 }
 function mfFlags(j){
   const f = [];
@@ -1036,9 +1059,9 @@ const MF_CSS = "@import url('https://fonts.googleapis.com/css2?family=Arimo:wght
   + ".key{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}.key figure{margin:0;border:1px solid #ddd;border-radius:6px;padding:6px;text-align:center}.key img{width:100%;max-width:90px}figcaption{font-size:11px}"
   + ".note{font-size:12px;color:#555}.blank{display:inline-block;width:70px;border-bottom:1px solid #888}"
   + "table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:6px 5px;border-bottom:1px solid #ddd;vertical-align:top}th{font-size:11px;color:#666}td input{width:16px;height:16px}"
-  + ".btnsec{break-before:page}";
-function printManifest(i){
-  const set = mfSets[i]; if(!set) return;
+  + ".btnsec{break-before:page}"
+  + "@media screen and (max-width:640px){.jobs{grid-template-columns:1fr}.key{grid-template-columns:repeat(3,1fr)}}";
+function manifestHtml(set, verb){
   const { emb, btn } = mfJobs(set.orders, set.pickMode);
   const c = mfCounts(set.orders, set.pickMode);
   const groups = new Map();
@@ -1052,7 +1075,7 @@ function printManifest(i){
   const chip = (th,big)=> '<span class="chip'+(big?" big":"")+'" style="background:'+esc(th.hex||"#fff")+'"></span>';
   const usedFonts = [...new Set(emb.map(j=>mfFontKey(j.e.font)).filter(Boolean))].sort();
   let body = '<h1>'+c.emb+' hat'+(c.emb===1?"":"s")+' to embroider, '+c.btn+' hat'+(c.btn===1?"":"s")+' to button</h1>'
-    + '<p class="lede">'+esc(set.title)+' · '+set.orders.length+' order'+(set.orders.length===1?"":"s")+'. Embroidery is grouped by thread so each color is threaded once. The button list is on the last page.</p>'
+    + '<p class="lede">'+esc(set.title)+' · '+set.orders.length+' order'+(set.orders.length===1?"":"s")+'. Embroidery is grouped by thread so each color is threaded once. The button list is '+(verb==="Shown"?"at the bottom":"on the last page")+'.</p>'
     + '<div class="sums">'+gl.map(g=>'<span>'+chip(g.th)+' '+esc(g.th.name)+' <b>'+g.jobs.length+'</b></span>').join("")+'</div>';
   if(emb.length){
     body += '<p class="note">The big preview sets each name in a close web font; the small square is the exact sample the customer picked. Fonts on this sheet: '+usedFonts.map(f=>"Font "+esc(f)).join(", ")+'.</p>';
@@ -1077,8 +1100,13 @@ function printManifest(i){
             + '</td><td>'+b.hats.reduce((t,h)=>t+h.qty,0)+'</td><td>'+esc(notes.join(". "))+'</td></tr>';
         }).join("")+'</tbody></table>';
   } else body += '<p class="note">No buttons in this batch.</p>';
-  body += '</section><p class="note" style="margin-top:18px">Printed '+esc(new Date().toLocaleString())+' from ShipShape.</p>';
-  printDoc(body, MF_CSS, 1500);
+  body += '</section><p class="note" style="margin-top:18px">'+esc(verb||"Printed")+' '+esc(new Date().toLocaleString())+' from ShipShape.</p>';
+  return body;
+}
+function printManifest(i){
+  const set = mfSets[i]; if(!set) return;
+  const c = mfCounts(set.orders, set.pickMode);
+  printDoc(manifestHtml(set, "Printed"), MF_CSS, 1500);
   logActivity("manifest_print", { batch: set.title, orders: set.orders.map(o=>o.number), embroider: c.emb, buttons: c.btn });
 }
 

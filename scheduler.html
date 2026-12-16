@@ -583,6 +583,7 @@ nav a.navlink:hover{ background:var(--tmsoft); }
   <button data-v="cut"><span class="nico">✂️</span>Cut</button>
   <button data-v="fin"><span class="nico">💲</span>Finance</button>
   <button data-v="time"><span class="nico">⏱</span>Time</button>
+  <button data-v="remnants"><span class="nico">🧶</span>Remnants</button>
 </nav>
 
 <section id="view-board" class="on">
@@ -616,6 +617,9 @@ nav a.navlink:hover{ background:var(--tmsoft); }
 <section id="view-time">
   <div id="timewrap"></div>
 </section>
+<section id="view-remnants">
+  <div id="remwrap"></div>
+</section>
 <section id="view-fin">
   <div class="card" id="finstats"></div>
   <div class="card" id="fintable"></div>
@@ -623,14 +627,14 @@ nav a.navlink:hover{ background:var(--tmsoft); }
 <div id="rdwrap"><div class="rd" id="rd"></div></div>
 <div id="cowrap"><div id="cod"></div></div>
 <div id="nrwrap" style="display:none;position:fixed;inset:0;background:rgba(35,33,28,.45);z-index:210;overflow:auto;padding:3vh 3vw"><div class="rd" id="nr" style="max-width:880px"></div></div>
-<div class="foot">Right-click a block (or tap its ⋯) to split it, describe it, or move it. Turn on Edit schedule to drag a block onto a teammate or a day, or above/below another task to set the order — the schedule re-flows around your change. Use the voice button (or type) for things like "Drea is out Saturday." Blocks are sized by how long each step should take.<br><span style="opacity:.6">Build 2026-11-04 · web42 (Customer box replaced by linked orders · editable type chips · remakes · materials tracking removed.)</span></div>
+<div class="foot">Right-click a block (or tap its ⋯) to split it, describe it, or move it. Turn on Edit schedule to drag a block onto a teammate or a day, or above/below another task to set the order — the schedule re-flows around your change. Use the voice button (or type) for things like "Drea is out Saturday." Blocks are sized by how long each step should take.<br><span style="opacity:.6">Build 2026-12-16 · web43 (Remnants tab: leftover fabric on hand, in inches, copied from the Notion Remnant Tracker.)</span></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script><!-- web21: pinned — the floating @2 tag started shipping a build whose auth.getUser() hangs, which blanked the whole tool -->
 <script>
 const SUPABASE_URL='https://mvspfxwiuipswvjwvlsv.supabase.co';
 const SUPABASE_ANON='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im12c3BmeHdpdWlwc3d2and2bHN2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA2MjQwODUsImV4cCI6MjA5NjIwMDA4NX0.E4EH90lNuWSoARXXQ2jVJF280aaPjyUFrZha7HbPKJc';
 /* web23: no cross-tab Web Lock — a single hung StitchLab tab used to hold `lock:sb-…-auth-token` forever and every other tab booted blank waiting on it */
-const BUILD="2026-11-04-web42";
+const BUILD="2026-12-16-web43";
 function sbStoredSession(){ try{ return JSON.parse(localStorage.getItem("sb-"+SUPABASE_URL.replace(/^https?:\/\//,"").split(".")[0]+"-auth-token")||"null"); }catch(e){ return null; } } /* web24 */
 /* web25: two clients. `sbAuthClient` owns sign-in + background token refresh (persists to localStorage).
    `sb` (data + realtime) reads the stored token directly via `accessToken`, so a data call never waits on the
@@ -3013,7 +3017,7 @@ function cpOfferDrafts(pats, venBy, after, doneLabel){ /* web33: doneLabel — t
 function applyPerms(){
  if(isLead) return;
  ["voxbtn","typebox","resetbtn","clearops","co-add","co-sync","co-refresh","editBtn","newrun","cutpick","cutrec","cutadd","cutclear","cutaccept","cutconfirm","resuggest","bkupBtn","restoreBtn","fnewdesign"].forEach(id=>{ const e=document.getElementById(id); if(e) e.style.display="none"; });
- ["fabric","cut","fin"].forEach(v=>{ const b=document.querySelector('nav button[data-v="'+v+'"]'); if(b){ b.style.display="none"; if(b.classList.contains("on")){ const bd=document.querySelector('nav button[data-v="board"]'); if(bd) bd.click(); } } });
+ ["fabric","cut","fin","remnants"].forEach(v=>{ const b=document.querySelector('nav button[data-v="'+v+'"]'); if(b){ b.style.display="none"; if(b.classList.contains("on")){ const bd=document.querySelector('nav button[data-v="board"]'); if(bd) bd.click(); } } });
  document.querySelectorAll("[data-clstart],[data-clend],[data-cldel],[data-cutready]").forEach(e=>{ e.style.pointerEvents="none"; e.style.opacity=".6"; });
  const f = document.querySelector(".coform"); if(f) f.style.display="none";
  document.querySelectorAll(".pcell").forEach(i=>i.disabled=true);
@@ -5091,11 +5095,53 @@ function wireBis(){
  document.querySelectorAll("#biswrap [data-bisc],#biswrap [data-bisx],#biswrap [data-bisro],#biswrap [data-bisall],#biswrap [data-biscopy]").forEach(b=>wireBisAction(b));
  document.querySelectorAll("[data-bisrem]").forEach(i=>i.onchange=()=>{ if(!OVR.bisrem)OVR.bisrem={}; OVR.bisrem[i.dataset.bisrem]=i.value; save(); const e=document.querySelector('[data-bisest="'+i.dataset.bisrem.replace(/"/g,'\\"')+'"]'); if(e) e.textContent=bisEstHats(i.value); });
 }
+/* web43: Remnants tab. Read-only view of public.remnants, a copy of the Notion "Remnant Tracker" database.
+   Pieces are logged in Notion; Claude keeps this table in step. Lead-only (hidden for team logins). */
+let REM_SHOW_USED=false;
+function remFmtIn(n){ const v=Number(n)||0; return (Math.round(v*100)/100).toLocaleString(); }
+function remFmtYd(n){ const v=(Number(n)||0)/36; return (Math.round(v*100)/100).toLocaleString(); }
+async function renderRemnants(){
+ const w=document.getElementById("remwrap"); if(!w) return;
+ if(typeof isLead!=="undefined" && !isLead){ w.innerHTML=`<div class="card">Remnants are visible to leads only.</div>`; return; }
+ if(!sb){ w.innerHTML=`<div class="card">Can't reach the database right now.</div>`; return; }
+ w.innerHTML=`<div class="card">Loading remnants…</div>`;
+ const {data,error}=await sb.from("remnants").select("*").order("measured_on",{ascending:false,nullsFirst:false}).order("pattern");
+ if(error){ w.innerHTML=`<div class="card">Couldn't load remnants: ${esc(error.message)}</div>`; return; }
+ const rows=data||[];
+ const onHand=rows.filter(r=>r.status!=="Used");
+ const totIn=onHand.reduce((a,r)=>a+(Number(r.length_in)||0),0);
+ const byP={}; onHand.forEach(r=>{ const k=r.pattern||"(no pattern)"; if(!byP[k]) byP[k]={in:0,n:0,vendor:r.vendor||""}; byP[k].in+=Number(r.length_in)||0; byP[k].n++; });
+ const lastSync=rows.reduce((a,r)=>(r.synced_at&&(!a||r.synced_at>a))?r.synced_at:a,null);
+ let h=`<div class="card" style="margin-bottom:12px"><h3 style="font-size:15px;margin-bottom:6px">🧶 Remnants on hand</h3>
+  <div class="cuthats" style="margin-top:6px">
+   <div class="chat"><b>${remFmtIn(totIn)}</b><span>inches</span></div>
+   <div class="chat"><b>${remFmtYd(totIn)}</b><span>yards</span></div>
+   <div class="chat"><b>${onHand.length}</b><span>pieces</span></div>
+   <div class="chat"><b>${Object.keys(byP).length}</b><span>patterns</span></div>
+  </div>
+  <div class="fmeta" style="margin-top:8px">Log each piece in the Notion Remnant Tracker (length in inches). This tab shows the same list${lastSync?`, last updated ${esc(new Date(lastSync).toLocaleString())}`:""}.</div></div>`;
+ if(!rows.length){ w.innerHTML=h+`<div class="card">No remnants logged yet. As pieces are measured and added in Notion, they'll show up here.</div>`; return; }
+ const pats=Object.entries(byP).sort((a,b)=>b[1].in-a[1].in);
+ h+=`<div class="card" style="margin-bottom:12px"><b style="font-size:13.5px">By pattern (on hand)</b><div class="ptab" style="overflow:auto;margin-top:6px"><table style="min-width:0">
+  <tr><th style="text-align:left">Pattern</th><th style="text-align:left">Vendor</th><th>Pieces</th><th>Inches</th><th>Yards</th></tr>
+  ${pats.map(([p,v])=>`<tr><td style="text-align:left">${esc(p)}</td><td style="text-align:left">${esc(v.vendor)}</td><td>${v.n}</td><td>${remFmtIn(v.in)}</td><td>${remFmtYd(v.in)}</td></tr>`).join("")}
+ </table></div></div>`;
+ const list=REM_SHOW_USED?rows:onHand;
+ h+=`<div class="card"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px"><b style="font-size:13.5px">Every piece</b>
+  <label class="fmeta" style="margin-left:auto"><input type="checkbox" id="remused"${REM_SHOW_USED?" checked":""}> Show used pieces too</label></div>
+  <div class="ptab" style="overflow:auto"><table style="min-width:720px">
+  <tr><th style="text-align:left">Pattern</th><th style="text-align:left">Vendor</th><th>Measured</th><th>Inches</th><th>Yards</th><th style="text-align:left">From cut</th><th>Status</th><th style="text-align:left">Notes</th></tr>
+  ${list.map(r=>`<tr${r.status==="Used"?' style="opacity:.55"':""}><td style="text-align:left">${esc(r.pattern)}</td><td style="text-align:left">${esc(r.vendor)}</td><td>${r.measured_on?esc(r.measured_on):""}</td><td>${remFmtIn(r.length_in)}</td><td>${remFmtYd(r.length_in)}</td><td style="text-align:left">${esc(r.from_cut)}</td><td>${esc(r.status)}</td><td style="text-align:left">${esc(r.notes)}</td></tr>`).join("")}
+ </table></div></div>`;
+ w.innerHTML=h;
+ const cb=document.getElementById("remused"); if(cb) cb.onchange=()=>{ REM_SHOW_USED=cb.checked; renderRemnants(); };
+}
 document.querySelectorAll("nav button").forEach(t=>t.onclick=()=>{
  document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===t));
  document.querySelectorAll("section").forEach(s=>s.classList.remove("on"));
  document.getElementById("view-"+t.dataset.v).classList.add("on");
  if(t.dataset.v==="time") renderTime();
+ if(t.dataset.v==="remnants") renderRemnants();
  if(t.dataset.v==="tracker"){ trkOpen.clear(); document.querySelectorAll('#view-tracker details[data-trk]').forEach(d=>d.open=false); try{ const first=RUNS.slice().sort((a,b)=>b.no-a.no).find(r=>!r.done); if(first){ trkOpen.add(first.no); const d=document.querySelector('#view-tracker details[data-trk="'+first.no+'"]'); if(d) d.open=true; } }catch(e){} } /* web21: newest active run opens by default */
 });
 /* web6: deep links from the order app (/scheduler.html#runs etc.) */

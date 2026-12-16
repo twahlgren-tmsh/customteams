@@ -287,7 +287,7 @@
     <span id="meName" style="font-size:12.5px;font-weight:700;color:var(--teal-dark);white-space:nowrap"></span>
     <button class="hbtn hidden" id="teamBtn" onclick="openTeam()" title="Logins and PINs">Team</button>
     <button class="hbtn" id="logoutBtn">Sign out</button>
-    <span class="build">wms30</span>
+    <span class="build">wms31</span>
   </header>
 
   <!-- ============ PICK ============ -->
@@ -827,7 +827,7 @@ function starsHtml(o){
    folded under its hat), isService (custom-order logo/digitizing/fee lines — never picked
    or scanned), and addons {buttons, embroidery{hats[{n,text,color}], font, location,
    placement, ribbon}} parsed from the add-on builder's fields on the hat line itself. */
-const FONT_NAMES = {};   // Font Style number → name, e.g. {"1":"Block"} — fill in once Taylor confirms
+const FONT_NAMES = {};   // wms31: the team calls them Font 1 to 6; no separate machine names
 const isHat = (it)=> !it.isAddon && !it.isService;
 const hasEmb = (it)=> !!(it.addons && it.addons.embroidery);
 const hasBtn = (it)=> !!(it.addons && it.addons.buttons);
@@ -1083,8 +1083,6 @@ function manifestHtml(set, verb){
       + g.jobs.map(mfCard).join("")+'</div>').join("");
     body += '<h2>Font key <span class="n">what the customer saw on the product page</span></h2><div class="key">'
       + ["1","2","3","4","5","6"].map(k=>'<figure><img src="'+FONT_IMGS[k]+'" alt="Font '+k+'"><figcaption><b>'+esc(fontLabel(k))+'</b><br>'+esc(FONT_DESC[k])+'</figcaption></figure>').join("")+'</div>';
-    const missing = ["1","2","3","4","5","6"].filter(k=>!FONT_NAMES[k]);
-    if(missing.length) body += '<p class="note">Machine font name for each number: '+missing.map(k=>k+' <span class="blank"></span>').join(" · ")+'</p>';
   } else body += '<p class="note">No embroidery in this batch.</p>';
   const bHats = btn.reduce((s,b)=> s + b.hats.reduce((t,h)=>t+h.qty,0), 0);
   body += '<section class="btnsec"><h2>Buttons <span class="n">'+bHats+' hat'+(bHats===1?"":"s")+' on '+btn.length+' order'+(btn.length===1?"":"s")+'</span></h2>';
